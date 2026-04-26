@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>관리자</title>
+
+<style>
+body {
+  font-family: Arial;
+  padding: 10px;
+  font-size: 13px;
+}
+
+table {
+  width: 400px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+th, td {
+  border: 1px solid #ddd;
+  padding: 4px 6px;
+  text-align: center;
+  width: 170px;
+  height: 32px;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+td {
+  cursor: pointer;
+}
+
+th {
+  background: #333;
+  color: white;
+  font-size: 12px;
+}
+
+tr:nth-child(even) {
+  background: #f7f7f7;
+}
+
+.do {
+  background-color: #ffe5e5;
+  font-weight: bold;
+}
+
+button {
+  margin: 3px;
+  padding: 3px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* 팝업 */
+.popup {
+  display: none;
+  position: fixed;
+  z-index: 999;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0,0,0,0.45);
+}
+
+.popup-content {
+  background: white;
+  width: 300px;
+  max-width: 85%;
+  margin: 120px auto;
+  padding: 18px;
+  border-radius: 10px;
+  text-align: center;
+  word-break: break-word;
+  font-size: 14px;
+}
+
+.close {
+  float: right;
+  font-size: 22px;
+  font-weight: bold;
+  cursor: pointer;
+}
+</style>
+</head>
+
+<body>
+
+<h1>관리자 스케줄</h1>
+
+<div id="buttons"></div>
+<button onclick="resetWeek()">🗑️ 이번 주 초기화</button>
+
+<table>
+<thead>
+<tr id="headerRow"></tr>
+</thead>
+<tbody id="adminTable"></tbody>
+</table>
+
+<div id="popup" class="popup" onclick="closePopup()">
+  <div class="popup-content" onclick="event.stopPropagation()">
+    <span class="close" onclick="closePopup()">×</span>
+    <p id="popupText"></p>
+  </div>
+</div>
+
+<script type="module">
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getFirestore, collection, onSnapshot, deleteDoc, doc, getDocs } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyA0v6EFmB9eXPJDys7V6esaE04BE4kneNk",
+  authDomain: "schedule-app-29adb.firebaseapp.com",
+  projectId: "schedule-app-29adb",
+  storageBucket: "schedule-app-29adb.firebasestorage.app",
+  messagingSenderId: "361799855411",
+  appId: "1:361799855411:web:9e79d6bc36aabdf926e246"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+const days = ["all","sun","mon","tue","wed","thu","fri","sat"];
+const names = ["전체","일","월","화","수","목","금","토"];
+
+let current = "all";
+let cached = [];
+
+const btnBox = document.getElementById("buttons");
+days.forEach((d,i)=>{
+  btnBox.innerHTML += `<button onclick="setFilter('${d}')">${names[i]}</button>`;
+});
+
+window.setFilter = function(day){
+  current = day;
+  render();
+};
+
+window.showPopup = function(text){
+  if(!text) return;
+  document.getElementById("popupText").innerText = text;
+  document.getElementById("popup").style.display = "block";
+};
+
+window.closePopup = function(){
+  document.getElementById("popup").style.display = "none";
+};
+
+function makeCell(text, className = ""){
+  const td = document.createElement("td");
+  td.innerText = text || "";
+  if(className) td.className = className;
+  td.onclick = function(){
+    showPopup(text || "");
+  };
+  return td;
+}
+
+onSnapshot(collection(db,"schedules"), snap=>{
+  cached = [];
+  snap.forEach(doc=> cached.push(doc.data()));
+  render();
+});
+
+function sortByDay(data, day){
+  return data.sort((a,b)=>{
+    const aDO = a.schedule[day]==="D/O";
+    const bDO = b.schedule[day]==="D/O";
+    return aDO - bDO;
+  });
+}
+
+function render(){
+  const body = document.getElementById("adminTable");
+  const header = document.getElementById("headerRow");
+
+  body.innerHTML = "";
+  header.innerHTML = "<th>이름</th>";
+
+  if(current==="all"){
+    names.slice(1).forEach(n=>{
+      if(n==="일" || n==="토"){
+        header.innerHTML += `<th>${n}</th><th>사유</th>`;
+      } else {
+        header.innerHTML += `<th>${n}</th>`;
+      }
+    });
+
+    cached.forEach(user=>{
+      const tr = document.createElement("tr");
+
+      tr.appendChild(makeCell(user.name));
+
+      days.slice(1).forEach(d=>{
+        const val = user.schedule[d] || "";
+        const isDO = val==="D/O";
+
+        tr.appendChild(makeCell(val, isDO ? "do" : ""));
+
+        if(d==="sun" || d==="sat"){
+          tr.appendChild(makeCell(user.reason?.[d] || ""));
+        }
+      });
+
+      body.appendChild(tr);
+    });
+
+  } else {
+    header.innerHTML += `<th>${names[days.indexOf(current)]}</th>`;
+
+    if(current==="sun" || current==="sat"){
+      header.innerHTML += `<th>사유</th>`;
+    }
+
+    let data = [...cached];
+    data = sortByDay(data, current);
+
+    data.forEach(user=>{
+      const val = user.schedule[current] || "";
+      const isDO = val==="D/O";
+
+      const tr = document.createElement("tr");
+
+      tr.appendChild(makeCell(user.name));
+      tr.appendChild(makeCell(val, isDO ? "do" : ""));
+
+      if(current==="sun" || current==="sat"){
+        tr.appendChild(makeCell(user.reason?.[current] || ""));
+      }
+
+      body.appendChild(tr);
+    });
+  }
+}
+
+window.resetWeek = async function(){
+  if(!confirm("정말로 이번 주 전체 스케줄 초기화할까요")) return;
+
+  try{
+    const snap = await getDocs(collection(db,"schedules"));
+    for(let d of snap.docs){
+      await deleteDoc(doc(db,"schedules", d.id));
+    }
+    cached = [];
+    render();
+    alert("초기화 완료!");
+  }catch(e){
+    console.error(e);
+    alert("삭제 실패: "+e.message);
+  }
+};
+
+</script>
+</body>
+</html>

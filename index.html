@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>스케줄 신청</title>
+
+<style>
+body {
+  font-family: Arial;
+  padding: 15px;
+  font-size: 18px;
+}
+
+/* 카드 */
+.day {
+  border: 1px solid #ddd;
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 12px;
+  background: #f9f9f9;
+}
+
+/* 입력 */
+input, select {
+  width: 100%;
+  padding: 12px;
+  margin-top: 8px;
+  margin-bottom: 10px;
+  font-size: 16px;
+  border-radius: 8px;
+  border: 1px solid #ccc;
+}
+
+/* 버튼 */
+button {
+  width: 100%;
+  padding: 15px;
+  font-size: 18px;
+  background: black;
+  color: white;
+  border: none;
+  border-radius: 10px;
+  margin-top: 15px;
+}
+
+/* 요약 */
+#summary {
+  margin-top: 200px;
+}
+
+.summary-box {
+  border: 1px solid #333;
+  border-radius: 12px;
+  padding: 15px;
+}
+
+.summary-item {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid #ddd;
+}
+
+.summary-item:last-child {
+  border-bottom: none;
+}
+
+.do {
+  color: red;
+  font-weight: bold;
+}
+
+.reason {
+  display: none;
+}
+</style>
+</head>
+
+<body>
+
+<h2>스케줄 신청</h2>
+
+<input type="text" id="name" placeholder="이름 입력">
+
+<div id="days"></div>
+
+<button onclick="submitSchedule()">제출하기</button>
+
+<div id="summary"></div>
+
+<script type="module">
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getFirestore, setDoc, doc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyA0v6EFmB9eXPJDys7V6esaE04BE4kneNk",
+  authDomain: "schedule-app-29adb.firebaseapp.com",
+  projectId: "schedule-app-29adb",
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+const days = ["sun","mon","tue","wed","thu","fri","sat"];
+const names = ["일","월","화","수","목","금","토"];
+
+const container = document.getElementById("days");
+
+// UI 생성
+days.forEach((d,i)=>{
+  container.innerHTML += `
+    <div class="day">
+      <b>${names[i]}</b>
+
+      <select id="${d}Type" onchange="handleChange('${d}')">
+        <option value="">출근 / D.O 선택</option>
+        <option value="work">출근</option>
+        <option value="D/O">D/O</option>
+      </select>
+
+      <input id="${d}Time" placeholder="근무 시간 입력">
+
+      <span id="${d}ReasonBox" class="reason">
+        <input id="${d}Reason" placeholder="주말 D/O 사유 입력">
+      </span>
+    </div>
+  `;
+});
+
+// 선택 시 동작
+window.handleChange = function(day){
+
+  const type = document.getElementById(day+"Type").value;
+  const timeInput = document.getElementById(day+"Time");
+  const reasonBox = document.getElementById(day+"ReasonBox");
+
+  if (type === "D/O") {
+    timeInput.value = "";
+    timeInput.disabled = true;
+
+    if (day==="sun" || day==="sat"){
+      reasonBox.style.display = "block";
+    }
+  } else {
+    timeInput.disabled = false;
+    reasonBox.style.display = "none";
+  }
+};
+
+// 제출
+window.submitSchedule = async function(){
+
+  const name = document.getElementById("name").value;
+
+  if (!name){
+    alert("이름 입력!");
+    return;
+  }
+
+  try {
+
+    const schedule = {};
+    const reason = {};
+
+    days.forEach(d=>{
+      const type = document.getElementById(d+"Type").value;
+      const time = document.getElementById(d+"Time").value;
+      const r = document.getElementById(d+"Reason")?.value;
+
+      if (!type) throw `${d} 선택 안함`;
+
+      if (type==="D/O"){
+        if ((d==="sun"||d==="sat") && !r){
+          throw "주말 D/O 사유 입력!";
+        }
+        schedule[d] = "D/O";
+      } else {
+        if (!time) throw `${d} 시간 입력 안함`;
+        schedule[d] = time;
+      }
+
+      reason[d] = r || "";
+    });
+
+    await setDoc(doc(db,"schedules",name), {
+      name,
+      schedule,
+      reason
+    });
+
+    alert("제출 완료!");
+    
+
+
+    showSummary(name, schedule);
+
+  } catch(e){
+    alert(e);
+  }
+};
+
+
+// 🔥 요약 표시
+function showSummary(name, schedule){
+
+  const box = document.getElementById("summary");
+
+  let html = `<div class="summary-box"><h3>${name}님의 신청</h3>`;
+
+  days.forEach((d,i)=>{
+    const val = schedule[d];
+
+    html += `
+      <div class="summary-item">
+        <span>${names[i]}</span>
+        <span class="${val==='D/O' ? 'do' : ''}">
+          ${val}
+        </span>
+      </div>
+    `;
+  });
+
+
+
+  html += `</div>`;
+
+  box.innerHTML = html;
+}
+
+</script>
+
+</body>
+</html>
+
